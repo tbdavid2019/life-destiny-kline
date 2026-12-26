@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { KLinePoint } from '../types';
 import {
   Search,
@@ -25,8 +25,11 @@ export const StreamYearsViewer: React.FC<StreamYearsViewerProps> = ({ data = [] 
   const [selectedPhase, setSelectedPhase] = useState<AgePhase>('all');
   const [selectedDaYun, setSelectedDaYun] = useState<string>('all');
   const [trendFilter, setTrendFilter] = useState<TrendFilter>('all');
+  const [draftSearch, setDraftSearch] = useState<string>('');
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
+  const isSearchComposingRef = useRef(false);
+  const lastSearchCompEndAtRef = useRef(0);
 
   // Identify Global Peak Year (Highest high score)
   const peakYearItem = useMemo(() => {
@@ -93,6 +96,7 @@ export const StreamYearsViewer: React.FC<StreamYearsViewerProps> = ({ data = [] 
     setSelectedPhase('all');
     setSelectedDaYun('all');
     setTrendFilter('all');
+    setDraftSearch('');
     setSearchKeyword('');
   };
 
@@ -100,7 +104,7 @@ export const StreamYearsViewer: React.FC<StreamYearsViewerProps> = ({ data = [] 
     selectedPhase !== 'all' ||
     selectedDaYun !== 'all' ||
     trendFilter !== 'all' ||
-    Boolean(searchKeyword.trim());
+    Boolean(draftSearch.trim() || searchKeyword.trim());
 
   if (!data || data.length === 0) {
     return null;
@@ -227,16 +231,59 @@ export const StreamYearsViewer: React.FC<StreamYearsViewerProps> = ({ data = [] 
               <input
                 id="stream-years-search"
                 type="text"
-                value={searchKeyword}
-                onChange={(e) => setSearchKeyword(e.target.value)}
+                value={draftSearch}
+                onCompositionStart={() => {
+                  isSearchComposingRef.current = true;
+                }}
+                onCompositionEnd={(e) => {
+                  isSearchComposingRef.current = false;
+                  lastSearchCompEndAtRef.current = Date.now();
+                  const committed = e.currentTarget.value;
+                  setDraftSearch(committed);
+                  setSearchKeyword(committed);
+                }}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setDraftSearch(next);
+                  const native = e.nativeEvent as { isComposing?: boolean } | undefined;
+                  if (!isSearchComposingRef.current && !native?.isComposing) {
+                    setSearchKeyword(next);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  const native = e.nativeEvent as { isComposing?: boolean } | undefined;
+                  const isPostCompEnter =
+                    (e.key === 'Enter' || e.keyCode === 13) &&
+                    Date.now() - lastSearchCompEndAtRef.current < 100;
+                  if (
+                    isSearchComposingRef.current ||
+                    native?.isComposing ||
+                    e.keyCode === 229 ||
+                    e.which === 229 ||
+                    e.key === 'Process' ||
+                    isPostCompEnter
+                  ) {
+                    if (isPostCompEnter && !isSearchComposingRef.current && !native?.isComposing && e.keyCode !== 229) {
+                      e.preventDefault();
+                    }
+                    return;
+                  }
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    setSearchKeyword(draftSearch);
+                  }
+                }}
                 placeholder="例如：2025、乙巳、貴人、創業、暴富、考學、防守..."
                 className="w-full pl-11 pr-10 py-3 border border-slate-300 rounded-xl text-base text-slate-900 placeholder:text-slate-400 bg-white focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:border-transparent outline-none transition"
               />
               <Search className="w-5 h-5 text-slate-500 absolute left-3.5 top-3.5" aria-hidden="true" />
-              {searchKeyword && (
+              {draftSearch && (
                 <button
                   type="button"
-                  onClick={() => setSearchKeyword('')}
+                  onClick={() => {
+                    setDraftSearch('');
+                    setSearchKeyword('');
+                  }}
                   aria-label="清空搜尋關鍵字"
                   className="absolute right-3 top-3 p-1 text-slate-500 hover:text-slate-900 rounded focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:outline-none"
                 >

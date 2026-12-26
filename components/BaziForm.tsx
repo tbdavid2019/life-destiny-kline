@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { UserInput, Gender, AIProvider, ModelOption } from '../types';
 import {
   Loader2,
@@ -50,6 +50,9 @@ const sanitizeUserName = (rawName?: string): string => {
 };
 
 const BaziForm: React.FC<BaziFormProps> = ({ onSubmit, isLoading, initialData }) => {
+  const isComposingRef = useRef(false);
+  const lastCompositionEndAtRef = useRef(0);
+  const lastImeEnterAtRef = useRef(0);
   const initialProvider: AIProvider = (initialData?.provider as AIProvider) || 'gemini';
   const [lastByokProvider, setLastByokProvider] = useState<AIProvider>(
     initialProvider !== 'free' ? initialProvider : 'gemini'
@@ -325,6 +328,9 @@ const BaziForm: React.FC<BaziFormProps> = ({ onSubmit, isLoading, initialData })
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isComposingRef.current || Date.now() - lastImeEnterAtRef.current < 180) {
+      return;
+    }
 
     const errors: {
       modelName?: string;
@@ -402,7 +408,37 @@ const BaziForm: React.FC<BaziFormProps> = ({ onSubmit, isLoading, initialData })
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form
+        onSubmit={handleSubmit}
+        onCompositionStartCapture={() => {
+          isComposingRef.current = true;
+        }}
+        onCompositionEndCapture={() => {
+          isComposingRef.current = false;
+          lastCompositionEndAtRef.current = Date.now();
+        }}
+        onKeyDownCapture={(e) => {
+          const native = e.nativeEvent as { isComposing?: boolean } | undefined;
+          const isEnter = e.key === 'Enter' || e.keyCode === 13;
+          const isImeSignal = Boolean(
+            isComposingRef.current ||
+              native?.isComposing ||
+              e.keyCode === 229 ||
+              e.which === 229 ||
+              e.key === 'Process'
+          );
+          const isSafariPostCompositionEnter =
+            isEnter && Date.now() - lastCompositionEndAtRef.current < 100;
+
+          if ((isEnter || isImeSignal) && (isImeSignal || isSafariPostCompositionEnter)) {
+            lastImeEnterAtRef.current = Date.now();
+            if (isSafariPostCompositionEnter && !isComposingRef.current && !native?.isComposing && e.keyCode !== 229) {
+              e.preventDefault();
+            }
+          }
+        }}
+        className="space-y-6"
+      >
         {/* 基本姓名與性別 */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -1143,6 +1179,9 @@ const BaziForm: React.FC<BaziFormProps> = ({ onSubmit, isLoading, initialData })
         <button
           type="submit"
           disabled={isLoading}
+          onPointerDown={() => {
+            lastImeEnterAtRef.current = 0;
+          }}
           className="w-full bg-gradient-to-r from-indigo-900 via-indigo-950 to-slate-900 hover:from-black hover:to-black text-white font-bold text-base sm:text-lg py-4 px-6 rounded-2xl shadow-lg transform transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-3 focus-visible:ring-4 focus-visible:ring-indigo-500 focus-visible:outline-none"
         >
           {isLoading ? (
